@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>InsurAI — Chatbot de IA em Resseguro</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css_externo.css">
+</head>
+
+<body>
+  <div class="container">
+    <aside class="sidebar">
+      <h3>Histórico</h3>
+      <div id="history"></div>
+
+      <h3>Posting</h3>
+      <div id="posting">
+        <button class="posting-btn" data-action="pedido">Pedido de Recuperação</button>
+        <button class="posting-btn" data-action="aviso">Aviso de Sinistro</button>
+        <button class="posting-btn" data-action="aviso-pedido">Aviso e Pedido de Recuperação</button>
+        <button class="posting-btn" data-action="reserva">Atualização de Reserva</button>
+        <button class="posting-btn" data-action="retrocessao">Retrocessão</button>
+      </div>
+    </aside>
+
+    <div style="flex:1">
+      <header>
+        <div class="brand">
+          <div class="logo">
+            <img src="InsurAI_logo.png" alt="Logo InsurAI">
+          </div>
+          <div>
+            <div style="font-weight:800;font-size:20px">InsurAI</div>
+            <div class="muted" style="font-size:13px">Chatbot de IA especializado em Resseguro</div>
+          </div>
+        </div>
+        <nav class="muted">
+          <a id="openSobre">Sobre</a>
+          <a id="openContato" style="margin-left: 24px;">Contato</a>
+        </nav>
+      </header>
+
+      <main>
+        <h1>Converse com o InsurAI</h1>
+        <p class="lead">Um chatbot de inteligência artificial treinado para responder perguntas sobre resseguro, retrocessão e o mercado segurador.</p>
+        <div id="chatbox"></div>
+
+        <form id="chat-form">
+          <button type="button" class="attach-btn" id="attach-btn" title="Anexar PDF">
+            <svg viewBox="0 0 24 24">
+              <path d="M16.5,6v11.5a4.5,4.5,0,0,1-9,0V5A2.5,2.5,0,0,1,10,2.5,2.5,2.5,0,0,1,12.5,5V15a.5.5,0,0,1-1,0V6H10v9a1.5,1.5,0,0,0,3,0V5a3.5,3.5,0,0,0-7,0V17.5a5.5,5.5,0,0,0,11,0V6Z"/>
+            </svg>
+          </button>
+          <input id="user-input" placeholder="Digite sua pergunta sobre resseguro..." required />
+          <button type="submit">Enviar</button>
+          <button type="button" id="reset-btn" class="btn-reset">Resetar / Voltar</button>
+        </form>
+
+        <input type="file" id="pdf-input" accept=".pdf" style="display:none;" />
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal" id="modalBox">
+      <div class="close-btn" id="closeModal">✕</div>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <script>
+    const chatbox = document.getElementById('chatbox');
+    const form = document.getElementById('chat-form');
+    const input = document.getElementById('user-input');
+    const historyDiv = document.getElementById('history');
+    const resetBtn = document.getElementById('reset-btn');
+    const attachBtn = document.getElementById('attach-btn');
+    const pdfInput = document.getElementById('pdf-input');
+    const modalOverlay = document.getElementById('modalOverlay');
+    const modalContent = document.getElementById('modalContent');
+    const closeModal = document.getElementById('closeModal');
+
+    let currentConversation = [];
+    let currentPosting = null;
+    let viewingHistory = false;
+    let chatStarted = false;
+
+   
+    // Inicialização do chat
+    
+    async function startChat() {
+  try {
+    const reply = await sendMessageToAI("Olá, InsurAI! Inicie a conversa.");
+    addMessage(reply, 'bot');
+  } catch (err) {
+    addMessage("Erro ao conectar com o servidor da IA.", 'bot');
+  }
+}
+startChat();
+    
+    // Histórico
+    
+    function loadHistory() {
+      const saved = JSON.parse(localStorage.getItem('insurai_history')) || [];
+      historyDiv.innerHTML = '';
+
+      if (saved.length === 0) {
+        // Mostra 5 placeholders vazios
+        for (let i = 0; i < 5; i++) {
+          const empty = document.createElement('div');
+          empty.className = 'history-item empty';
+          historyDiv.appendChild(empty);
+        }
+      } else {
+        saved.forEach(item => {
+          const div = document.createElement('div');
+          div.className = 'history-item';
+          div.textContent = item.title;
+          div.onclick = () => loadConversation(item);
+          historyDiv.appendChild(div);
+        });
+
+        // Se houver menos de 5, completa com placeholders
+        const missing = 5 - saved.length;
+        for (let i = 0; i < missing; i++) {
+          const empty = document.createElement('div');
+          empty.className = 'history-item empty';
+          historyDiv.appendChild(empty);
+        }
+      }
+    }
+
+    function saveHistoryItem(title, conversation) {
+      let saved = JSON.parse(localStorage.getItem('insurai_history')) || [];
+      if (saved.length >= 5) saved.pop();
+      saved.unshift({ title, conversation });
+      localStorage.setItem('insurai_history', JSON.stringify(saved));
+      loadHistory();
+    }
+
+    function loadConversation(item) {
+      chatbox.innerHTML = '';
+      item.conversation.forEach(line => addMessage(line.text, line.sender));
+      currentConversation = [...item.conversation];
+      viewingHistory = true;
+    }
+    
+    // Envio de mensagens
+    
+    function addMessage(message, sender) {
+      const msg = document.createElement('div');
+      msg.className = 'msg ' + sender;
+      msg.textContent = message;
+      chatbox.appendChild(msg);
+      chatbox.scrollTop = chatbox.scrollHeight;
+    }
+
+    // Resetar / Voltar
+  
+    resetBtn.addEventListener('click', () => {
+      if (!viewingHistory && currentConversation.length > 0 && !currentPosting) {
+        saveHistoryItem('Conversa', currentConversation);
+      }
+      chatbox.innerHTML = '';
+      currentConversation = [];
+      viewingHistory = false;
+      currentPosting = null;
+      chatStarted = false;
+      startChat();
+    });
+
+    // PDF
+
+    attachBtn.addEventListener('click', () => pdfInput.click());
+    pdfInput.addEventListener('change', () => {
+      if (pdfInput.files.length > 0) {
+        const file = pdfInput.files[0];
+        addMessage('Arquivo ' + file.name + ' anexado.', 'user');
+        setTimeout(() => {
+          const reply = 'Arquivo recebido. Sobre o que você quer saber desse documento?';
+          addMessage(reply, 'bot');
+          currentConversation.push({ sender: 'bot', text: reply });
+        }, 500);
+      }
+    });
+
+    // Sobre e Contato
+
+    document.getElementById('openSobre').onclick = () => {
+      modalContent.innerHTML = `<h2>Sobre</h2><p>O <strong>InsurAI</strong> combina IA e conhecimento do mercado ressegurador para promover aprendizado e inovação.</p>`;
+      modalOverlay.classList.add('active');
+    };
+
+    document.getElementById('openContato').onclick = () => {
+      modalContent.innerHTML = `<h2>Contato</h2><p>📞 (21) 97160-7424<br>💼 <a href='https://www.linkedin.com/in/mateussaboia225' target='_blank'>linkedin.com/in/mateussaboia225</a></p>`;
+      modalOverlay.classList.add('active');
+    };
+
+    closeModal.onclick = () => modalOverlay.classList.remove('active');
+    modalOverlay.addEventListener('click', e => {
+      if (e.target === modalOverlay) modalOverlay.classList.remove('active');
+    });
+
+    // Posting
+    
+    document.querySelectorAll('.posting-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const action = btn.dataset.action;
+        if (!chatStarted) {
+          showBlurMessage('Você precisa iniciar uma conversa antes de criar um posting.');
+          return;
+        }
+        openIdModal(action);
+      });
+    });
+
+    function openIdModal(action) {
+      modalContent.innerHTML = `
+        <div id="idModal">
+          <h2>${formatActionTitle(action)}</h2>
+          <p>Insira o <strong>ID Sinistro</strong>:</p>
+          <input type="text" id="sinistro-id" placeholder="Ex: SIN123456" />
+          <button id="enviarId">Enviar</button>
+        </div>
+      `;
+      modalOverlay.classList.add('active');
+      document.getElementById('enviarId').onclick = () => {
+        const id = document.getElementById('sinistro-id').value.trim();
+        if (!id) return;
+        currentPosting = `${formatActionTitle(action)} - ${id}`;
+        saveHistoryItem(currentPosting, currentConversation);
+        modalContent.innerHTML = `<div><h2>✅ Enviado para o analista responsável</h2><button id="okBtn">OK</button></div>`;
+        document.getElementById('okBtn').onclick = () => modalOverlay.classList.remove('active');
+      };
+    }
+
+    function showBlurMessage(text) {
+      modalContent.innerHTML = `<div><h2>⚠️ ${text}</h2><button id="okBtn">OK</button></div>`;
+      modalOverlay.classList.add('active');
+      document.getElementById('okBtn').onclick = () => modalOverlay.classList.remove('active');
+    }
+
+    function formatActionTitle(action) {
+      switch (action) {
+        case 'pedido': return 'Pedido de Recuperação';
+        case 'aviso': return 'Aviso de Sinistro';
+        case 'aviso-pedido': return 'Aviso e Pedido de Recuperação';
+        case 'reserva': return 'Atualização de Reserva';
+        case 'retrocessao': return 'Retrocessão';
+        default: return 'Ação';
+      }
+    }
+
+    // Inicia com histórico limpo
+   
+    localStorage.setItem('insurai_history', JSON.stringify([]));
+    loadHistory();
+
+    async function sendMessageToAI(message, file = null) {
+      const formData = new FormData();
+      formData.append("message", message);
+      if (file) formData.append("file", file);
+
+      try {
+        const res = await fetch("http://localhost:5000/api/chat", {
+          method: "POST",
+          body: formData
+        });
+
+        const data = await res.json();
+        return data.response || "Desculpe, não consegui processar sua pergunta.";
+      } catch (err) {
+        console.error("Erro ao se comunicar com o servidor:", err);
+        return "Erro ao conectar com o servidor da IA.";
+      }
+    }
+
+    // Substitui apenas o comportamento de resposta simulada
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text) return;
+
+      addMessage(text, 'user');
+      currentConversation.push({ sender: 'user', text });
+      input.value = '';
+
+      const reply = await sendMessageToAI(text);
+      addMessage(reply, 'bot');
+      currentConversation.push({ sender: 'bot', text: reply });
+    });
+
+    // Envio de PDFs reais
+    pdfInput.addEventListener('change', async () => {
+      if (pdfInput.files.length > 0) {
+        const file = pdfInput.files[0];
+        addMessage(`📎 Arquivo ${file.name} anexado.`, 'user');
+
+        const reply = await sendMessageToAI("Analise o documento anexado.", file);
+        addMessage(reply, 'bot');
+        currentConversation.push({ sender: 'bot', text: reply });
+      }
+    });
+  </script>
+</body>
+</html>
