@@ -1,19 +1,27 @@
 import os
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS 
+from pathlib import Path
+from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from PyPDF2 import PdfReader
 import tempfile
 
-# CONFIGURAÇÃO GERAL 
-app = Flask(__name__)
+# Carrega variáveis de ambiente do arquivo .env, se disponível.
+load_dotenv()
 
-# Config front-end 
-CORS(app, resources={r"/api/*": {"origins": "http://localhost:5500"}})
+BASE_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = BASE_DIR.parent / "frontend"
+
+# CONFIGURAÇÃO GERAL 
+app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
+
+# Config front-end (permitindo customização via variável de ambiente)
+FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN") or "http://localhost:5000"
+CORS(app, resources={r"/api/*": {"origins": FRONTEND_ORIGIN}})
 
 GOOGLE_API_KEY = os.getenv("GEMINI_API_KEY")
 if not GOOGLE_API_KEY:
-    
     raise ValueError("A variável de ambiente GEMINI_API_KEY não está definida.")
 
 # Inicialização do modelo Gemini
@@ -23,7 +31,7 @@ insurai = ChatGoogleGenerativeAI(
     google_api_key=GOOGLE_API_KEY
 )
 
-# Leirtor de PDF
+# Leitor de PDF
 def ler_pdf(file_storage):
     """Extrai texto de um arquivo PDF enviado pelo usuário."""
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
@@ -33,6 +41,13 @@ def ler_pdf(file_storage):
         for pagina in reader.pages:
             texto += pagina.extract_text() or ""
         return texto.strip()
+
+
+@app.route("/")
+def index():
+    """Entrega a interface do InsurAI."""
+    return send_from_directory(app.static_folder, "index.html")
+
 
 # Contestualização da rota de chat
 @app.route("/api/chat", methods=["POST"])
@@ -61,7 +76,7 @@ def chat():
             )
 
         print(f"Usuário: {mensagem}")
-        
+
         # Chama a API do Gemini
         resposta = insurai.invoke(prompt)
 

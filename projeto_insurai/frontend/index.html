@@ -264,7 +264,7 @@ startChat();
       if (file) formData.append("file", file);
 
       try {
-        const res = await fetch("http://localhost:5000/api/chat", {
+        const res = await fetch("/api/chat", {
           method: "POST",
           body: formData
         });
@@ -285,6 +285,7 @@ startChat();
 
       addMessage(text, 'user');
       currentConversation.push({ sender: 'user', text });
+      chatStarted = true;
       input.value = '';
 
       const reply = await sendMessageToAI(text);
