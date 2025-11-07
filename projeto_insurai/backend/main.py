@@ -24,7 +24,7 @@ GOOGLE_API_KEY = os.getenv("GEMINI_API_KEY")
 if not GOOGLE_API_KEY:
     raise ValueError("A variável de ambiente GEMINI_API_KEY não está definida.")
 
-# Inicialização do modelo Gemini
+# Inicialização do modelo Gemini 2.5
 insurai = ChatGoogleGenerativeAI(
     model="gemini-2.5-flash",
     temperature=0.5,
