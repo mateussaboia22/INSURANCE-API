@@ -17,7 +17,7 @@ Edite o arquivo `.env` e informe:
 ```env
 GEMINI_API_KEY=COLOQUE_SUA_CHAVE_AQUI
 # Opcional: origem do front caso rode separado
-# FRONTEND_ORIGIN=http://localhost:5000
+FRONTEND_ORIGIN=http://localhost:5000
 ```
 
 ## 2) Ambiente virtual (na pasta `backend/`)
