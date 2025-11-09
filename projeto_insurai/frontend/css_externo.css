@@ -198,9 +198,13 @@ button:hover {
   opacity: 0.9;
 }
 
-.btn-reset {
-  background: #334155;
+/* Unifica o estilo dos botões secundários */
+.btn-reset,
+.btn-resumo {
+  background: linear-gradient(90deg, #3b82f6, #9333ea);
+  color: white;
 }
+
 
 .attach-btn {
   background: transparent;

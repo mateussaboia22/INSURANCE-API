@@ -5,6 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from PyPDF2 import PdfReader
+from datetime import datetime
 import tempfile
 
 # Carrega variáveis de ambiente do arquivo .env, se disponível.
@@ -42,14 +43,12 @@ def ler_pdf(file_storage):
             texto += pagina.extract_text() or ""
         return texto.strip()
 
-
 @app.route("/")
 def index():
     """Entrega a interface do InsurAI."""
     return send_from_directory(app.static_folder, "index.html")
 
-
-# Contestualização da rota de chat
+# ROTA DE CHAT
 @app.route("/api/chat", methods=["POST"])
 def chat():
     try:
@@ -62,7 +61,6 @@ def chat():
         # Se houver PDF, lê o conteúdo e adiciona ao contexto
         contexto = ""
         if arquivo:
-            # Garante que o arquivo seja fechado após o uso
             contexto = ler_pdf(arquivo)
             prompt = (
                 f"Você é o InsurAI, um assistente especializado em resseguro e retrocessão, e está analisando um documento.\n\n"
@@ -87,11 +85,54 @@ def chat():
 
     except Exception as e:
         print("⚠️ Erro no InsurAI:", e)
-        # Retorna erro 500 em caso de falha de processamento
         return jsonify({"response": f"InsurAI: Ocorreu um erro interno ({e})."}), 500
 
 
-# execução do servidor
+# NOVA ROTA - GERAR RESUMO E SALVAR .TXT
+@app.route("/api/gerar_resumo", methods=["POST"])
+def gerar_resumo():
+    try:
+        data = request.get_json()
+        conversa = data.get("conversa", [])
+
+        if not conversa:
+            return jsonify({"error": "Nenhuma conversa recebida."}), 400
+
+        # Monta o texto da conversa
+        texto_conversa = ""
+        for msg in conversa:
+            texto_conversa += f"{msg['sender'].capitalize()}: {msg['text']}\n"
+
+        # Gera o resumo com o Gemini
+        prompt_resumo = (
+            "Resuma de forma objetiva e profissional a conversa abaixo, "
+            "mantendo foco em tópicos de resseguro, retrocessão ou contexto técnico.\n\n"
+            f"{texto_conversa}"
+        )
+
+        resumo_resp = insurai.invoke(prompt_resumo)
+        resumo = resumo_resp.content.strip()
+
+        # Caminho da pasta onde será salvo
+        save_path = r"C:\Users\mateu\OneDrive\Documentos\HTML\projeto_insurai2\INSURANCE-API\projeto_insurai\Postings"
+        os.makedirs(save_path, exist_ok=True)
+
+        # Cria nome de arquivo com data e hora
+        filename = f"resumo_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
+        filepath = os.path.join(save_path, filename)
+
+        # Salva o resumo em arquivo
+        with open(filepath, "w", encoding="utf-8") as f:
+            f.write(resumo)
+
+        print(f"✅ Resumo salvo em: {filepath}")
+        return jsonify({"message": f"Resumo salvo em: {filepath}", "filename": filename})
+
+    except Exception as e:
+        print("⚠️ Erro ao gerar resumo:", e)
+        return jsonify({"error": str(e)}), 500
+
+# EXECUÇÃO DO SERVIDOR
 if __name__ == "__main__":
     print("Servidor InsurAI rodando em http://localhost:5000")
     app.run(host="0.0.0.0", port=5000, debug=True)
