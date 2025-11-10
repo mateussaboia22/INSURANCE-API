@@ -30,7 +30,7 @@ insurai = ChatGoogleGenerativeAI(
 )
 
 # Variável global para guardar o conteúdo do PDF
-stored_pdf_content = ""
+stored_pdfs = []
 
 # Função para ler o PDF
 def ler_pdf(file_storage):
@@ -57,11 +57,12 @@ def chat():
             return jsonify({"response": "InsurAI: Nenhuma mensagem recebida."}), 400
 
         # Cria prompt — inclui o conteúdo do PDF se houver
-        if stored_pdf_content:
+        if stored_pdfs:
+            contexto = "\n\n".join(stored_pdfs)
             prompt = (
                 f"Você é o InsurAI, um assistente especializado em resseguro e retrocessão, mas não precisa falar isso. "
                 f"Você pode responder sobre qualquer assunto, mas quando relevante, use também as informações do documento a seguir como referência adicional:\n\n"
-                f"{stored_pdf_content}\n\n"
+                f"{contexto}\n\n"
                 f"Pergunta do usuário: {mensagem}"
             )
         else:
@@ -91,8 +92,9 @@ def upload_pdf():
             return jsonify({"response": "Nenhum arquivo enviado."}), 400
 
         # Lê e guarda o texto do PDF sem exibir
-        stored_pdf_content = ler_pdf(arquivo)
-        print(f"📄 PDF processado — {len(stored_pdf_content)} caracteres extraídos.")
+        texto_pdf = ler_pdf(arquivo)
+        stored_pdfs.append(texto_pdf)
+        print(f"📄 PDF processado — {len(texto_pdf)} caracteres extraídos. Total de PDFs armazenados: {len(stored_pdfs)}")
 
         return jsonify({"response": "Documento recebido e analisado com sucesso!"})
 
@@ -139,6 +141,13 @@ def gerar_resumo():
     except Exception as e:
         print("⚠️ Erro ao gerar resumo:", e)
         return jsonify({"error": str(e)}), 500
+
+# ROTA PARA RESETAR PDF ARMAZENADO DE PDFS
+@app.route("/api/reset", methods=["POST"])
+def reset():
+    global stored_pdfs
+    stored_pdfs = []
+    return ("", 204)
 
 # EXECUÇÃO
 

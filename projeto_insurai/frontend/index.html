@@ -219,6 +219,9 @@
           : 'Conversa sem título';
         saveHistoryItem(title, currentConversation);
       }
+      // Limpa PDFs do backend silenciosamente
+      fetch("/api/reset", { method: "POST" }).catch(() => {});
+
       chatbox.innerHTML = '';
       currentConversation = [];
       viewingHistory = false;
