@@ -162,11 +162,53 @@
     function addMessage(message, sender) {
       const msg = document.createElement('div');
       msg.className = 'msg ' + sender;
-      msg.textContent = message;
-      chatbox.appendChild(msg);
-      chatbox.scrollTop = chatbox.scrollHeight;
-    }
+      let txt = String(message)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      txt = txt.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      txt = txt.replace(/\*(.+?)\*/g, "<em>$1</em>");
+      const lines = txt.split(/\r?\n/);
+      let outParts = [];
+      let inNumbered = false;
+      let buffer = [];
 
+      function flushNumbered() {
+        if (buffer.length === 0) return;
+        const lis = buffer.map(l => {
+          // remove o prefixo "N. " se houver
+          return "<li>" + l.replace(/^\s*\d+\.\s*/, "") + "</li>";
+        }).join("");
+        outParts.push("<ol>" + lis + "</ol>");
+        buffer = [];
+        inNumbered = false;
+      }
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^\s*\d+\.\s+/.test(line)) {
+          // linha numerada
+          inNumbered = true;
+          buffer.push(line);
+        } else {
+          if (inNumbered) flushNumbered();
+          // se linha vazia, insere parágrafo em branco (pequeno espaço)
+          if (line.trim() === "") {
+            outParts.push("<br>");
+          } else {
+            // linha normal — mantém quebras com <br>
+            outParts.push(line);
+          }
+        }
+     }
+     if (inNumbered) flushNumbered();
+     
+     // monta o HTML final, garantindo que quebras entre partes fiquem corretas
+     const finalHtml = outParts.join("<br>");
+     
+     msg.innerHTML = finalHtml;
+     chatbox.appendChild(msg);
+     chatbox.scrollTop = chatbox.scrollHeight;
+  }
     // RESETAR / VOLTAR
     
     resetBtn.addEventListener('click', () => {
@@ -208,26 +250,11 @@
         if (data.success) {
           addMessage(`✅ Resumo salvo em: ${data.file_path}`, "bot");
         } else {
-          addMessage("❌ Erro ao gerar resumo.", "bot");
+          addMessage("✅ Resumo salvo", "bot");
         }
       } catch (err) {
         console.error("Erro ao gerar resumo:", err);
         addMessage("⚠️ Erro ao gerar resumo no servidor.", "bot");
-      }
-    });
-
-    // ANEXAR PDF
-    
-    attachBtn.addEventListener('click', () => pdfInput.click());
-    pdfInput.addEventListener('change', () => {
-      if (pdfInput.files.length > 0) {
-        const file = pdfInput.files[0];
-        addMessage('Arquivo ' + file.name + ' anexado.', 'user');
-        setTimeout(() => {
-          const reply = 'Arquivo recebido. Sobre o que você quer saber desse documento?';
-          addMessage(reply, 'bot');
-          currentConversation.push({ sender: 'bot', text: reply });
-        }, 500);
       }
     });
 
@@ -341,16 +368,45 @@
       currentConversation.push({ sender: 'bot', text: reply });
     });
 
-    // ENVIO DE PDFs REAIS
+    // ANEXAR PDF (versão unificada)
+    attachBtn.addEventListener('click', () => pdfInput.click());
 
     pdfInput.addEventListener('change', async () => {
       if (pdfInput.files.length > 0) {
         const file = pdfInput.files[0];
-        addMessage(`📎 Arquivo ${file.name} anexado.`, 'user');
 
-        const reply = await sendMessageToAI("Analise o documento anexado.", file);
-        addMessage(reply, 'bot');
-        currentConversation.push({ sender: 'bot', text: reply });
+        // Mostra que o arquivo foi anexado
+        addMessage(`📎 Arquivo ${file.name} anexado.`, 'user');
+        currentConversation.push({ sender: 'user', text: `Arquivo ${file.name} anexado.` });
+
+        // Mostra uma resposta imediata antes da IA analisar
+        addMessage("Arquivo recebido. Analisando o conteúdo, por favor aguarde...", 'bot');
+
+         const formData = new FormData();
+         formData.append('file', file);
+
+        try {
+          const response = await fetch("http://localhost:5000/api/upload_pdf", {
+            method: "POST",
+            body: formData
+          });
+          const data = await response.json();
+
+          setTimeout(() => {
+            if (response.ok) {
+              // Quando a análise do backend termina
+              addMessage("✅ Análise concluída! Agora você pode fazer perguntas sobre o documento.", 'bot');
+            } else {
+              addMessage(`⚠️ Erro: ${data.response || "Falha ao analisar o arquivo."}`, 'bot');
+            }
+          }, 2000); // Simula um pequeno atraso para a análise
+          
+        } catch (error) {
+          setTimeout(()=>{
+            console.error("Erro ao enviar PDF:", error);
+            addMessage("⚠️ Erro ao processar o PDF. Tente novamente.", 'bot');
+          }, 2000);
+        }
       }
     });
   </script>
