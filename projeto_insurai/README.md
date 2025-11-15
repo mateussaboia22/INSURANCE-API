@@ -31,7 +31,7 @@ python -m venv .venv
 
 (Se precisar instalar dependências:)
 ```bat
-pip install -U flask flask-cors python-dotenv langchain-google-genai PyPDF2
+pip install -U flask flask-cors python-dotenv langchain-google-genai PyPDF2 pytesseract pillow pymupdf
 ```
 
 ## 3) Executando o servidor (ainda em `backend/`)

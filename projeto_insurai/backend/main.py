@@ -7,6 +7,12 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from PyPDF2 import PdfReader
 from datetime import datetime
 import tempfile
+from PIL import Image
+import pytesseract
+import io
+import fitz  # PyMuPDF
+
+pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 # Carrega variáveis de ambiente
 load_dotenv()
@@ -34,13 +40,63 @@ stored_pdfs = []
 
 # Função para ler o PDF
 def ler_pdf(file_storage):
+    """
+    Lê um arquivo PDF (pode ser texto embutido ou scan/imagem).
+    - Primeiro tenta extrair texto com PyPDF2 (se houver),
+      senão renderiza cada página com PyMuPDF e faz OCR com pytesseract.
+    Retorna o texto concatenado.
+    """
     texto = ""
+
+    # salva temporariamente o upload
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
         file_storage.save(tmp.name)
-        reader = PdfReader(tmp.name)
-        for page in reader.pages:
-            texto += page.extract_text() or ""
-    return texto.strip()
+        tmp_path = tmp.name
+
+    try:
+        # 1) Tenta abrir com PyMuPDF para renderizar páginas (mais robusto)
+        doc = fitz.open(tmp_path)
+        for page_index in range(len(doc)):
+            page = doc.load_page(page_index)
+
+            # 1a) tenta extrair texto nativo primeiro (rápido)
+            page_text = page.get_text().strip()
+            if page_text:
+                texto += page_text + "\n\n"
+                continue
+
+            # 1b) se não há texto nativo, renderiza a página como imagem e faz OCR
+            zoom = 2  # aumenta resolução para melhorar OCR (2 == 200% / DPI ~ 144)
+            mat = fitz.Matrix(zoom, zoom)
+            pix = page.get_pixmap(matrix=mat, alpha=False)
+            img_bytes = pix.tobytes()  # PNG by default
+
+            # converte bytes para PIL Image
+            image = Image.open(io.BytesIO(img_bytes))
+            ocr_text = pytesseract.image_to_string(image, lang='por')  # ajustar idioma se necessário
+            texto += ocr_text + "\n\n"
+
+        doc.close()
+        return texto.strip()
+
+    except Exception as e:
+        # fallback: tenta leitura simples pelo PyPDF2 (se você mantiver PdfReader importado)
+        try:
+            from PyPDF2 import PdfReader
+            reader = PdfReader(tmp_path)
+            for p in reader.pages:
+                t = p.extract_text() or ""
+                texto += t + "\n\n"
+            return texto.strip()
+        except Exception as e2:
+            # retorna erro razoável para o log
+            raise RuntimeError(f"Erro ao processar PDF: {e} | fallback erro: {e2}")
+    finally:
+        # tenta remover o arquivo temporário (silencioso)
+        try:
+            os.remove(tmp_path)
+        except Exception:
+            pass
 
 @app.route("/")
 def index():
@@ -120,6 +176,25 @@ def gerar_resumo():
         prompt_resumo = (
             "Resuma de forma objetiva e profissional a conversa abaixo, "
             "mantendo foco em tópicos de resseguro e retrocessão.\n\n"
+            "Você vai gerar um resumo em Markdown LIMPO e PROFISSIONAL. "
+            "USE EXATAMENTE o seguinte formato Markdown, sem mudar o estilo:\n\n"
+            "## Título Principal\n"
+            "Texto introdutório em parágrafo.\n\n"
+            "### Subtítulo\n"
+            "- Item 1\n"
+            "- Item 2\n"
+            "- Item 3\n\n"
+            "### Outro Subtítulo\n"
+            "- Item 1\n"
+            "- Item 2\n\n"
+            "IMPORTANTE:\n"
+            "- Nunca use '*'\n"
+            "- Nunca use '**' para listas\n"
+            "- Use APENAS '-' para listas\n"
+            "- Nunca coloque ':' após o item de lista\n"
+            "- Não coloque listas com quebra errada\n"
+            "- Não misture estilos\n\n"
+            "Agora gere o resumo da conversa abaixo seguindo esse padrão ESTRITO:\n\n"
             f"{texto_conversa}"
         )
 
